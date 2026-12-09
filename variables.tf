@@ -1,87 +1,140 @@
-# variables.tf
-variable "vm_username" {
-  description = "Username for the VM user"
+variable "libvirt_uri" {
+  description = "Libvirt connection URI for local or remote QEMU/KVM hypervisor"
   type        = string
-  default     = "adminuser"
+  default     = "qemu:///system"
 }
 
-variable "vm_password" {
-  description = "Password for the VM user"
+variable "storage_pool" {
+  description = "Default libvirt storage pool name for VM volumes and cloud-init ISOs"
   type        = string
-  sensitive   = true
+  default     = "default"
 }
 
-variable "ssh_public_key" {
-  description = "SSH public key for the VM user"
+variable "network_name" {
+  description = "Libvirt virtual network name to attach VMs to"
   type        = string
+  default     = "terraform-network"
 }
 
-variable "os_images" {
-  description = "Map of OS configurations and their base images"
-  type = map(object({
-    image_path = string
-    memory     = number
-    vcpu       = number
-    disk_size  = number
-    cpu = optional(object({
-      mode = optional(string, "host-model")
-    }))
-  }))
-  default = {
-    generic-ubuntu-jammy = {
-      image_path = "/path/to/ubuntu-cloud-image.img"
-      memory     = 2048
-      vcpu       = 2
-      disk_size  = 10737418240 # 10GB
-    }
+variable "create_network" {
+  description = "Whether Terraform should create the libvirt virtual network (set false if it already exists)"
+  type        = bool
+  default     = false
+}
 
-    generic-debian-bookworm = {
-      image_path = "/path/to/debian-cloud-image.img"
-      memory     = 2048
-      vcpu       = 2
-      disk_size  = 10737418240 # 10GB
-    }
+variable "network_cidr" {
+  description = "IPv4 CIDR block used when create_network is true"
+  type        = string
+  default     = "192.168.125.0/24"
 
-    generic-fedora-40 = {
-      image_path = "/path/to/fedora-cloud-image.img"
-      memory     = 2048
-      vcpu       = 2
-      disk_size  = 10737418240 # 10GB
-    }
-
-    rocky-10 = {
-      image_path = "/path/to/rocky-cloud-image.img"
-      memory     = 3072
-      vcpu       = 2
-      disk_size  = 21474836480 # 20GB
-      cpu = {
-        mode = "host-passthrough" # safest for RHEL9 family
-        # mode = ""       # alternative if you prefer migration safety
-      }
-    }
-
-    centos-stream-10 = {
-      image_path = "path/to/centos-cloud-image.img"
-      memory     = 3072
-      vcpu       = 2
-      disk_size  = 21474836480 # 20GB
-      cpu = {
-        mode = "host-passthrough"
-      }
-    }
+  validation {
+    condition     = can(cidrhost(var.network_cidr, 1))
+    error_message = "network_cidr must be a valid IPv4 CIDR block (for example, 192.168.125.0/24)."
   }
 }
 
-# Example of a more advanced config (if you ever need it)
-# almalinux-9-custom = {
-#   image_path = "..."
-#   memory     = 4096
-#   vcpu       = 4
-#   disk_size  = 32212254720
-#   cpu = {
-#     mode     = "custom"
-#     match    = "exact"
-#     model    = "EPYC-Rome"
-#     features = ["pcid", "spec-ctrl", "ibpb", "ssbd"]
-#   }
-# }
+variable "network_domain" {
+  description = "Optional DNS domain name for the created libvirt network (defaults to network_name)"
+  type        = string
+  default     = null
+}
+
+variable "network_dhcp_enabled" {
+  description = "Enable DHCP range on the created libvirt network when create_network is true"
+  type        = bool
+  default     = true
+}
+
+variable "network_autostart" {
+  description = "Autostart the created libvirt network on host boot when create_network is true"
+  type        = bool
+  default     = true
+}
+
+variable "wait_for_ip_cidr" {
+  description = "Optional CIDR filter passed to wait_for_ip.network (v0.9.9 feature) to wait for an IP in a specific subnet"
+  type        = string
+  default     = null
+}
+
+variable "vault_password_file" {
+  description = "Path to Ansible Vault password file used to decrypt encrypted cloud-inits/*.yaml files"
+  type        = string
+  default     = "vault-pass.txt"
+}
+
+variable "vms" {
+  description = "Map of VM definitions to provision on QEMU/KVM"
+  type = map(object({
+    image_path          = string
+    memory              = optional(number, 2048)
+    vcpu                = optional(number, 2)
+    disk_size_gb        = optional(number)
+    disk_size           = optional(number)
+    pool                = optional(string)
+    network_name        = optional(string)
+    mac                 = optional(string)
+    hostname            = optional(string)
+    cloud_init          = optional(string)
+    network_config      = optional(string)
+    arch                = optional(string, "x86_64")
+    machine             = optional(string, "q35")
+    graphics_type       = optional(string, "spice")
+    running             = optional(bool, true)
+    autostart           = optional(bool, false)
+    wait_for_ip         = optional(bool, true)
+    wait_for_ip_source  = optional(string, "any")
+    wait_for_ip_timeout = optional(number, 300)
+    cpu = optional(object({
+      mode  = optional(string, "host-passthrough")
+      model = optional(string)
+      match = optional(string)
+    }), {})
+  }))
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.vms : contains(["spice", "vnc", "none"], vm.graphics_type)
+    ])
+    error_message = "graphics_type must be one of: \"spice\", \"vnc\", or \"none\"."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.vms : contains(["any", "lease", "agent"], vm.wait_for_ip_source)
+    ])
+    error_message = "wait_for_ip_source must be one of: \"any\", \"lease\", or \"agent\"."
+  }
+}
+
+variable "os_images" {
+  description = "Deprecated alias for var.vms kept for backward compatibility with v0.8.1 tfvars"
+  type = map(object({
+    image_path          = string
+    memory              = optional(number, 2048)
+    vcpu                = optional(number, 2)
+    disk_size_gb        = optional(number)
+    disk_size           = optional(number)
+    pool                = optional(string)
+    network_name        = optional(string)
+    mac                 = optional(string)
+    hostname            = optional(string)
+    cloud_init          = optional(string)
+    network_config      = optional(string)
+    arch                = optional(string, "x86_64")
+    machine             = optional(string, "q35")
+    graphics_type       = optional(string, "spice")
+    running             = optional(bool, true)
+    autostart           = optional(bool, false)
+    wait_for_ip         = optional(bool, true)
+    wait_for_ip_source  = optional(string, "any")
+    wait_for_ip_timeout = optional(number, 300)
+    cpu = optional(object({
+      mode  = optional(string, "host-passthrough")
+      model = optional(string)
+      match = optional(string)
+    }), {})
+  }))
+  default = {}
+}

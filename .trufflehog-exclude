@@ -1,0 +1,7 @@
+(^|/)\.git/
+(^|/)\.terraform/
+(^|/)__pycache__/
+(^|/)\.ruff_cache/
+\.tfstate(\.|$)
+(^|/)\.terraform\.lock\.hcl$
+(^|/)vault-pass\.txt$

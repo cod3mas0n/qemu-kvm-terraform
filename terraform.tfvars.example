@@ -1,0 +1,43 @@
+# Copy to terraform.tfvars and adjust image paths for your local QEMU/KVM host.
+# create_network = false # Set true if "terraform-network" does not exist yet
+# network_name   = "terraform-network"
+
+vms = {
+  debian-13 = {
+    image_path   = "/var/lib/libvirt/images/debian-13-generic-amd64.qcow2"
+    memory       = 2048
+    vcpu         = 2
+    disk_size_gb = 10
+    cloud_init   = "debian-13"
+  }
+
+  rocky-10 = {
+    image_path   = "/var/lib/libvirt/images/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"
+    memory       = 2048
+    vcpu         = 2
+    disk_size_gb = 20
+    cloud_init   = "rocky-10"
+    cpu = {
+      mode = "host-passthrough" # Required for x86-64-v3 distros (RHEL 9/10, Rocky 10, CentOS 10)
+    }
+  }
+
+  fedora-45 = {
+    image_path   = "/var/lib/libvirt/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+    memory       = 2048
+    vcpu         = 2
+    disk_size_gb = 20
+    cloud_init   = "fedora-45"
+    cpu = {
+      mode = "host-passthrough"
+    }
+  }
+
+  ubuntu-26-04 = {
+    image_path   = "/var/lib/libvirt/images/ubuntu-26.04-server-cloudimg-amd64.img"
+    memory       = 2048
+    vcpu         = 2
+    disk_size_gb = 10
+    cloud_init   = "ubuntu-26-04"
+  }
+}

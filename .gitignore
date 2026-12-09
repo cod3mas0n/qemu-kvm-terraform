@@ -35,3 +35,10 @@ override.tf.json
 # Ignore CLI configuration files
 .terraformrc
 terraform.rc
+
+vault-pass.txt
+
+# Python & linter caches
+__pycache__/
+*.py[cod]
+.ruff_cache/
