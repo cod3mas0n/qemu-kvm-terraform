@@ -1,0 +1,41 @@
+#cloud-config
+hostname: ${hostname}
+fqdn: ${hostname}.local
+manage_etc_hosts: true
+
+users:
+  - name: <username>
+    gecos: "DevOps Engineer"
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    groups: [sudo, wheel, adm]
+    shell: /bin/bash
+    lock_passwd: false
+    passwd: "changeme" # Generate SHA-512 hash: openssl passwd -6
+    ssh_authorized_keys:
+      - "ssh-ed25519 <ssh-public-key>"
+
+ssh_pwauth: false
+
+# Debian / Ubuntu APT proxy (optional - writes /etc/apt/apt.conf.d/90cloud-init-aptproxy)
+# apt:
+#   http_proxy: http://<proxy-ip>:<port>
+#   https_proxy: http://<proxy-ip>:<port>
+
+# RHEL / Rocky / Fedora DNF proxy (optional)
+# bootcmd:
+#   - grep -q '^proxy=' /etc/dnf/dnf.conf || echo 'proxy=socks5h://<proxy-ip>:<port>' >> /etc/dnf/dnf.conf
+
+package_update: true
+# package_upgrade: true
+
+packages:
+  - qemu-guest-agent
+  - tree
+  # - htop # Available in base repos on Debian/Ubuntu/Fedora (requires epel-release on RHEL/Rocky)
+
+runcmd:
+  # - dnf install -y epel-release && dnf install -y htop # RHEL / Rocky / CentOS only
+  - systemctl enable --now qemu-guest-agent
+
+final_message: "The system is finally up, after $UPTIME seconds"
+output: { all: "| tee -a /var/log/cloud-init-output.log" }

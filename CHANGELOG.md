@@ -1,9 +1,25 @@
+<!-- markdownlint-disable-file MD024 -->
 # Changelog
 
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and release tags follow the `libvirt-<provider_version>-v<project_version>` convention used in this repository.
+
+## [Unreleased]
+
+### Added
+
+- Added `cloud-inits/cloud-init.yaml.example` and documented plaintext + Ansible Vault cloud-init workflows in `README.md`.
+- Added `.github/CODEOWNERS` defining repository code ownership (`@cod3mas0n`).
+
+### Changed
+
+- Consolidated linter and secret-scanner configuration files into `.config/` (`yamllint.yaml`, `yamlfmt.yaml`, `ruff.toml`, `tflint.hcl`, `trufflehog.yaml`, `trufflehog-exclude`, `mdlrc`, `mdl_style.rb`) to keep the repository root clean.
+
+### Fixed
+
+- Fixed `Provider produced inconsistent result after apply` on `libvirt_volume.cloudinit` by setting `target.format.type = "iso"` to match libvirt's post-upload ISO9660 format detection.
 
 ## [libvirt-0.9.9-v0.1.0] - 2026-12-09
 

@@ -1,0 +1,20 @@
+# GitHub CODEOWNERS
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owner for everything in the repository
+* @cod3mas0n
+
+# Terraform infrastructure definitions
+/*.tf @cod3mas0n
+/terraform.tfvars.example @cod3mas0n
+/.terraform.lock.hcl @cod3mas0n
+
+# Cloud-init templates and rendering scripts
+/cloud-inits/ @cod3mas0n
+/scripts/ @cod3mas0n
+/dynamic-inventory.py @cod3mas0n
+
+# Repository governance, linters, and security configurations
+/.github/ @cod3mas0n
+/.config/ @cod3mas0n
+/.pre-commit-config.yaml @cod3mas0n
