@@ -1,23 +1,93 @@
 ---
+# Install hooks: pre-commit install
+# Run all hooks: pre-commit run --all-files
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: check-merge-conflict
       - id: end-of-file-fixer
+        exclude: ^cloud-inits/
       - id: trailing-whitespace
+        exclude: ^cloud-inits/
       - id: check-added-large-files
+      - id: check-case-conflict
       - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-ast
+      - id: debug-statements
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+        exclude: ^cloud-inits/
       - id: check-symlinks
       - id: detect-private-key
 
+  # Shell scripts
+  - repo: https://github.com/jumanjihouse/pre-commit-hooks
+    rev: 3.0.0
+    hooks:
+      - id: shellcheck
+        args: ["--severity", "warning"]
+        files: \.sh$
+
+  # YAML formatting and linting (exclude Ansible Vault-encrypted cloud-inits/)
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
+        args: ["-conf", ".yamlfmt"]
+        exclude: ^cloud-inits/
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args: ["-c", ".yamllint"]
+        exclude: ^cloud-inits/
+
+  # Python linting, security checks (Bandit rules), and formatting
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: ["--config", ".ruff.toml", "--fix"]
+      - id: ruff-format
+        args: ["--config", ".ruff.toml"]
+
+  # Markdown linting (configured via .mdlrc and .mdl_style.rb)
   - repo: https://github.com/markdownlint/markdownlint
     rev: v0.12.0
     hooks:
       - id: markdownlint
 
-# Security
-  - repo: https://github.com/trufflesecurity/trufflehog
-    rev: v3.91.1
+  # Security - Staged Git secret detection
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
     hooks:
-      - id: trufflehog
+      - id: gitleaks
+
+  # Local Terraform validation and full-repository TruffleHog secret scan
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: Terraform - Format Check
+        entry: terraform fmt -check -diff -recursive
+        language: system
+        files: (\.tf|\.tfvars)$
+        pass_filenames: false
+
+      - id: terraform-validate
+        name: Terraform - Schema & Configuration Validate
+        entry: terraform validate
+        language: system
+        files: \.tf$
+        pass_filenames: false
+
+      - id: trufflehog-full-scan
+        name: TruffleHog - Full Repository Secret Scan
+        entry: trufflehog filesystem . --config=.trufflehog.yaml --exclude-paths=.trufflehog-exclude --results=verified,unverified,unknown --no-update --fail
+        language: system
+        pass_filenames: false
+        always_run: true
+        verbose: true

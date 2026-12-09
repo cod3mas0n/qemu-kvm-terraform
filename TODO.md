@@ -1,6 +1,6 @@
 # TODO
 
-- [ ] Add network creation
-- [ ] Redesign resources and vm configuration
-- [ ] Creation of network "terraform-network"
-- [ ] change os_images to vms
+- [x] Add network creation
+- [x] Redesign resources and vm configuration
+- [x] Creation of network "terraform-network"
+- [x] change os_images to vms

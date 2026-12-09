@@ -37,3 +37,8 @@ override.tf.json
 terraform.rc
 
 vault-pass.txt
+
+# Python & linter caches
+__pycache__/
+*.py[cod]
+.ruff_cache/
