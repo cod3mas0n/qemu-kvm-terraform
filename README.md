@@ -1,3 +1,4 @@
+<!-- markdownlint-disable-file MD033 -->
 # QEMU/KVM Terraform (libvirt v0.9.9)
 
 Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dmacvicar/libvirt` **v0.9.9** provider (1:1 libvirt XML schema).
@@ -9,11 +10,12 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 - **Transparent Ansible Vault Cloud-Init**: `scripts/render-cloudinit.py` decrypts `$ANSIBLE_VAULT` files in `cloud-inits/*.yaml` in memory during `terraform plan`/`apply` (using `vault-pass.txt`) while also supporting plaintext `#cloud-config` files.
 - **Optional Virtual Network Creation**: Reuse an existing `terraform-network` (`create_network = false`, default) or let Terraform create and autostart a NAT/DHCP network (`create_network = true`).
 - **SELinux-Safe Cloud-Init ISOs**: Seed ISOs are uploaded into the libvirt storage pool so `qemu:///system` works seamlessly under SELinux (`svirt_t` / `virt_image_t`).
+- **Clean Root Layout**: All linter and security scanner configs live under `.config/`.
 
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ------ | --------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0 |
 | <a name="requirement_libvirt"></a> [libvirt](#requirement\_libvirt) | 0.9.9 |
 | <a name="requirement_external"></a> [external](#requirement\_external) | ~> 2.3 |
@@ -21,14 +23,14 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ------ | --------- |
 | <a name="provider_libvirt"></a> [libvirt](#provider\_libvirt) | 0.9.9 |
 | <a name="provider_external"></a> [external](#provider\_external) | ~> 2.3 |
 
 ## Resources & Data Sources
 
 | Name | Type |
-|------|------|
+| ------ | ------ |
 | [libvirt_network.vm_network](https://registry.terraform.io/providers/dmacvicar/libvirt/0.9.9/docs/resources/network) | resource (optional) |
 | [libvirt_volume.base_volumes](https://registry.terraform.io/providers/dmacvicar/libvirt/0.9.9/docs/resources/volume) | resource |
 | [libvirt_volume.vm_volumes](https://registry.terraform.io/providers/dmacvicar/libvirt/0.9.9/docs/resources/volume) | resource |
@@ -40,7 +42,7 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 ## Inputs
 
 | Name | Description | Type | Default |
-|------|-------------|------|---------|
+| ------ | ------------- | ------ | --------- |
 | `libvirt_uri` | Libvirt connection URI | `string` | `"qemu:///system"` |
 | `storage_pool` | Default libvirt storage pool name | `string` | `"default"` |
 | `network_name` | Libvirt virtual network name | `string` | `"terraform-network"` |
@@ -54,13 +56,54 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ------ | ------------- |
 | `vm_ips` | Map of VM names to their assigned non-loopback IPv4 addresses |
 | `vm_details` | Detailed hardware, volume path, interface, and `virsh console` command summary per VM |
 
+## Cloud-Init Configuration
+
+Each VM loads its cloud-init template from `cloud-inits/<cloud_init>.yaml` (or `cloud-inits/<vm-name>.yaml` when `cloud_init` is omitted). Both **Ansible Vault-encrypted** files and **plaintext** `#cloud-config` files are supported automatically by `scripts/render-cloudinit.py`.
+
+1. Copy the example cloud-init template for your target OS or VM:
+
+   ```bash
+   cp cloud-inits/cloud-init.yaml.example cloud-inits/my-vm.yaml
+   ```
+
+2. Customize `cloud-inits/my-vm.yaml`:
+   - Set your username and group (`sudo` for Debian/Ubuntu, `wheel` for Rocky/RHEL/Fedora/CentOS).
+   - Generate a SHA-512 password hash and paste it into `passwd:`:
+
+     ```bash
+     openssl passwd -6
+     # Or
+     mkpasswd --method=SHA-512
+     ```
+
+   - Replace the placeholder entry under `ssh_authorized_keys:` with your public key (for example, `cat ~/.ssh/id_ed25519.pub`).
+   - Keep `hostname: ${hostname}` so Terraform injects each VM's hostname automatically.
+
+3. **(Recommended) Encrypt the template with Ansible Vault** before committing to Git (so TruffleHog and Gitleaks keep credentials protected):
+
+   ```bash
+   # Create a local Vault password file (already ignored by .gitignore)
+   printf '%s\n' 'your-strong-vault-passphrase' > vault-pass.txt
+   chmod 600 vault-pass.txt
+
+   # Encrypt the cloud-init template in place
+   ansible-vault encrypt --vault-password-file vault-pass.txt cloud-inits/my-vm.yaml
+   ```
+
+   To view or edit an encrypted template later without leaving plaintext on disk:
+
+   ```bash
+   ansible-vault view --vault-password-file vault-pass.txt cloud-inits/my-vm.yaml
+   ansible-vault edit --vault-password-file vault-pass.txt cloud-inits/my-vm.yaml
+   ```
+
 ## Quick Start
 
-1. Copy the example variables file (or customize your existing `terraform.tfvars`):
+1. Copy the example variables file and point `image_path` and `cloud_init` to your local cloud images and templates:
 
    ```bash
    cp terraform.tfvars.example terraform.tfvars
@@ -79,12 +122,12 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 3. Test connectivity with Ansible dynamic inventory:
 
    ```bash
-   ansible -m ping -i dynamic-inventory.py all -u ali
+   ansible -m ping -i dynamic-inventory.py all -u <user-name>
    ```
 
 ## Linting & Security Checks
 
-Install and run all configured pre-commit linters (`terraform fmt`, `terraform validate`, `ruff`, `yamllint`, `yamlfmt`, `markdownlint`, `shellcheck`) and secret scanners (`gitleaks`, `trufflehog`):
+All linter and secret-scanner configs are stored in `.config/`. To install and run all configured pre-commit linters invoke:
 
 ```bash
 pre-commit install

@@ -36,14 +36,14 @@ repos:
     rev: v0.21.0
     hooks:
       - id: yamlfmt
-        args: ["-conf", ".yamlfmt"]
+        args: ["-conf", ".config/yamlfmt.yaml"]
         exclude: ^cloud-inits/
 
   - repo: https://github.com/adrienverge/yamllint
     rev: v1.38.0
     hooks:
       - id: yamllint
-        args: ["-c", ".yamllint"]
+        args: ["-c", ".config/yamllint.yaml"]
         exclude: ^cloud-inits/
 
   # Python linting, security checks (Bandit rules), and formatting
@@ -51,15 +51,16 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
-        args: ["--config", ".ruff.toml", "--fix"]
+        args: ["--config", ".config/ruff.toml", "--fix"]
       - id: ruff-format
-        args: ["--config", ".ruff.toml"]
+        args: ["--config", ".config/ruff.toml"]
 
-  # Markdown linting (configured via .mdlrc and .mdl_style.rb)
+  # Markdown linting (configured via .config/mdlrc and .config/mdl_style.rb)
   - repo: https://github.com/markdownlint/markdownlint
     rev: v0.12.0
     hooks:
       - id: markdownlint
+        args: ["-c", ".config/mdlrc"]
 
   # Security - Staged Git secret detection
   - repo: https://github.com/gitleaks/gitleaks
@@ -86,7 +87,7 @@ repos:
 
       - id: trufflehog-full-scan
         name: TruffleHog - Full Repository Secret Scan
-        entry: trufflehog filesystem . --config=.trufflehog.yaml --exclude-paths=.trufflehog-exclude --results=verified,unverified,unknown --no-update --fail
+        entry: trufflehog filesystem . --config=.config/trufflehog.yaml --exclude-paths=.config/trufflehog-exclude --results=verified,unverified,unknown --no-update --fail
         language: system
         pass_filenames: false
         always_run: true

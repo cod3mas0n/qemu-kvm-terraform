@@ -10,8 +10,6 @@ ignore: |
 yaml-files:
   - '*.yaml'
   - '*.yml'
-  - .yamllint
-  - .yamlfmt
 
 rules:
   document-start:
