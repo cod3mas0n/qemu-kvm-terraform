@@ -1,10 +1,13 @@
 mock_provider "libvirt" {}
 
+mock_provider "local" {}
+
 mock_provider "external" {
   mock_data "external" {
     defaults = {
       result = {
         user_data = "#cloud-config\nhostname: mock\n"
+        content   = "# mock ssh config\n"
       }
     }
   }

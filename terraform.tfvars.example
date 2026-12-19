@@ -1,12 +1,22 @@
-# Copy to terraform.tfvars and adjust image paths for your local QEMU/KVM host.
-# create_network = false # Set true if "terraform-network" does not exist yet
-# network_name   = "terraform-network"
-#
-# Per-VM `count` (defaults to 1):
-#   count = 0 -> disabled (VM and its base image are skipped)
-#   count = 1 -> single VM named "<key>"
-#   count > 1 -> "<key>-1", "<key>-2", ... sharing a single base volume
-# Example: set debian-13 count = 3 and all other VMs count = 0 to provision only 3 Debians.
+# Copy to terraform.tfvars and adjust network/image settings for your local QEMU/KVM host.
+
+# Virtual network lifecycle
+
+create_network     = true # Set false to reuse an existing host libvirt network
+network_name       = "terraform-network"
+network_cidr       = "192.168.125.0/24" # Subnet CIDR range (any IPv4 CIDR /30 or larger)
+network_dhcp_start = "192.168.125.128"  # Optional: custom DHCP range start within network_cidr
+network_dhcp_end   = "192.168.125.254"  # Optional: custom DHCP range end within network_cidr
+
+# Generated local SSH config snippet (updated on apply, deleted on destroy)
+# Add `Include config.d/*.conf` at the top of ~/.ssh/config to use `ssh <vm-name>` directly.
+
+generate_ssh_config          = true
+ssh_config_path              = "~/.ssh/config.d/terraform-kvm.conf"
+ssh_config_template          = "templates/ssh-config.conf.j2"
+ssh_user                     = "rick" # Optional default SSH user (overridable per VM)
+ssh_identity_file            = "~/.ssh/id_ed25519"
+ssh_strict_host_key_checking = "no" # "no" (default), "accept-new", or "yes"
 
 vms = {
   debian-13 = {

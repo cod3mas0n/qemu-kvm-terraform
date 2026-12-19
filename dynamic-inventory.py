@@ -9,6 +9,39 @@ import xml.etree.ElementTree as ET
 
 import libvirt
 
+DEFAULT_SSH_COMMON_ARGS = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+
+def _suppress_libvirt_errors(_ctx: object, _err: object) -> None:
+    """Silence libvirt C-library stderr output; Python code handles exceptions explicitly."""
+
+
+def open_libvirt_connection(uri: str) -> tuple["libvirt.virConnect | None", bool]:
+    """Open a libvirt connection, preferring read-write for guest-agent queries.
+
+    Returns ``(conn, can_query_agent)``. ``virDomainInterfaceAddresses`` requires
+    a read-write connection; if only read-only access is available, fall back to
+    ``openReadOnly`` and rely on DHCP leases without triggering libvirt errors.
+    """
+    try:
+        conn = libvirt.open(uri)
+    except libvirt.libvirtError:
+        conn = None
+
+    if conn is not None:
+        return conn, True
+
+    try:
+        conn = libvirt.openReadOnly(uri)
+        if conn is not None:
+            return conn, False
+    except libvirt.libvirtError as exc:
+        sys.stderr.write(f"Failed to connect to {uri}: {exc}\n")
+        return None, False
+
+    sys.stderr.write(f"Failed to open connection to {uri}\n")
+    return None, False
+
 
 def get_domain_macs(domain: "libvirt.virDomain") -> set[str]:
     """Extract lowercase MAC addresses from a domain's XML definition."""
@@ -75,21 +108,20 @@ def discover_agent_ipv4(domain: "libvirt.virDomain") -> str | None:
     return None
 
 
-def get_vm_inventory(uri: str) -> dict:
+def get_vm_inventory(uri: str, *, strict_host_key_checking: bool = False) -> dict:
     """Return Ansible dynamic inventory dictionary for running libvirt domains."""
+    group_vars: dict[str, str] = {}
+    if not strict_host_key_checking:
+        group_vars["ansible_ssh_common_args"] = DEFAULT_SSH_COMMON_ARGS
+
     inventory: dict = {
-        "terraform-hosts": {"hosts": []},
+        "terraform-hosts": {"hosts": [], "vars": group_vars},
         "_meta": {"hostvars": {}},
     }
 
-    try:
-        conn = libvirt.openReadOnly(uri)
-    except libvirt.libvirtError as exc:
-        sys.stderr.write(f"Failed to connect to {uri}: {exc}\n")
-        return inventory
-
+    libvirt.registerErrorHandler(_suppress_libvirt_errors, None)
+    conn, can_query_agent = open_libvirt_connection(uri)
     if conn is None:
-        sys.stderr.write(f"Failed to open connection to {uri}\n")
         return inventory
 
     try:
@@ -102,7 +134,7 @@ def get_vm_inventory(uri: str) -> dict:
 
         for domain in sorted(domains, key=lambda d: d.name()):
             name = domain.name()
-            ip_address = discover_agent_ipv4(domain)
+            ip_address = discover_agent_ipv4(domain) if can_query_agent else None
 
             if not ip_address:
                 for mac in get_domain_macs(domain):
@@ -133,9 +165,19 @@ def main() -> None:
         default=os.environ.get("LIBVIRT_DEFAULT_URI", "qemu:///system"),
         help="Libvirt connection URI (default: qemu:///system)",
     )
+    parser.add_argument(
+        "--strict-host-key-checking",
+        action="store_true",
+        default=os.environ.get("LIBVIRT_INVENTORY_STRICT_HOST_KEY_CHECKING", "").lower()
+        in {"1", "true", "yes"},
+        help="Do not disable SSH StrictHostKeyChecking/UserKnownHostsFile in group vars",
+    )
     args = parser.parse_args()
 
-    inv = get_vm_inventory(args.uri)
+    inv = get_vm_inventory(
+        args.uri,
+        strict_host_key_checking=args.strict_host_key_checking,
+    )
     if args.host:
         hostvars = inv.get("_meta", {}).get("hostvars", {}).get(args.host, {})
         print(json.dumps(hostvars, indent=2))

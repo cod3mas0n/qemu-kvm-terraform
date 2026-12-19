@@ -8,18 +8,25 @@ and release tags follow the `libvirt-<provider_version>-v<project_version>` conv
 
 ## [Unreleased]
 
+## [libvirt-0.9.9-v0.2.0] - 2026-12-19
+
 ### Added
 
+- Added Jinja2-templated local SSH config generation (`templates/ssh-config.conf.j2`, `scripts/render-ssh-config.py`, and isolated `ssh_config.tf` using `hashicorp/local`, controlled by `generate_ssh_config`, `ssh_config_path`, `ssh_config_template`, `ssh_user`, per-VM `ssh_user`, `ssh_identity_file`, and `ssh_strict_host_key_checking`) with compact per-VM `Host`/`HostName` entries and a single shared options block, plus `ssh_config_path` output.
+- Added optional `network_dhcp_start` and `network_dhcp_end` variables (with IPv4, subnet-membership, reserved-address, and range-ordering validations) plus a `network` Terraform output to inspect the managed CIDR, gateway, and DHCP range.
 - Added optional per-VM `count` attribute (default `1`) in `var.vms` and `var.os_images` to scale VMs to `0` (disabled, skipping base volume creation), `1` (`<name>`), or `>1` (`<name>-1`..`<name>-<count>` with unique hostnames and shared base volume/cloud-init template), along with input validations for non-negative integers, static `mac` exclusivity, and expanded name uniqueness.
 - Added `cloud-inits/cloud-init.yaml.example` and documented plaintext + Ansible Vault cloud-init workflows in `README.md`.
 - Added `.github/CODEOWNERS` defining repository code ownership (`@cod3mas0n`).
+- Added `scripts/changelog.py` CLI helper to manage `CHANGELOG.md` entries (`add`), release promotion and compare links (`release` with `--bump`, `--date`, `--commit`, `--tag`, `--dry-run`), release dates (`set-date`), Git tagging (`tag`), and release status (`status`).
 
 ### Changed
 
+- Changed `create_network` default from `false` to `true` so `terraform apply` creates the libvirt NAT network and `terraform destroy` tears it down automatically, and generalized default DHCP range calculation to support any valid IPv4 CIDR from `/30` upward.
 - Consolidated linter and secret-scanner configuration files into `.config/` (`yamllint.yaml`, `yamlfmt.yaml`, `ruff.toml`, `tflint.hcl`, `trufflehog.yaml`, `trufflehog-exclude`, `mdlrc`, `mdl_style.rb`) to keep the repository root clean.
 
 ### Fixed
 
+- Fixed `dynamic-inventory.py` failing with `operation forbidden: read only access prevents virDomainInterfaceAddresses` by preferring a read-write libvirt connection (`libvirt.open`) with a clean read-only DHCP-lease fallback and suppressing libvirt C-library stderr chatter; also added default `ansible_ssh_common_args` (`StrictHostKeyChecking=no`, `UserKnownHostsFile=/dev/null`, opt-out via `--strict-host-key-checking` / `LIBVIRT_INVENTORY_STRICT_HOST_KEY_CHECKING=1`) to `terraform-hosts` group vars.
 - Fixed `Provider produced inconsistent result after apply` on `libvirt_volume.cloudinit` by setting `target.format.type = "iso"` to match libvirt's post-upload ISO9660 format detection.
 
 ## [libvirt-0.9.9-v0.1.0] - 2026-12-09
@@ -79,7 +86,8 @@ and release tags follow the `libvirt-<provider_version>-v<project_version>` conv
 - Ansible dynamic inventory script (`dynamic-inventory.py`) with QEMU guest agent and DHCP lease discovery.
 - Base project configuration files (`.editorconfig`, `.gitignore`, `.mdlrc`, `.mdl_style.rb`, `.pre-commit-config.yaml`, `README.md`, `TODO.md`).
 
-[Unreleased]: https://github.com/cod3mas0n/qemu-kvm-terraform/compare/libvirt-v0.9.9...HEAD
+[Unreleased]: https://github.com/cod3mas0n/qemu-kvm-terraform/compare/libvirt-0.9.9-v0.2.0...HEAD
+[libvirt-0.9.9-v0.2.0]: https://github.com/cod3mas0n/qemu-kvm-terraform/compare/libvirt-0.9.9-v0.1.0...libvirt-0.9.9-v0.2.0
 [libvirt-0.9.9-v0.1.0]: https://github.com/cod3mas0n/qemu-kvm-terraform/compare/libvirt-v0.8.1...libvirt-v0.9.9
 [libvirt-0.8.1-v0.0.2]: https://github.com/cod3mas0n/qemu-kvm-terraform/compare/libvirt-0.8.1-v0.0.1...libvirt-v0.8.1
 [libvirt-0.8.1-v0.0.1]: https://github.com/cod3mas0n/qemu-kvm-terraform/releases/tag/libvirt-0.8.1-v0.0.1

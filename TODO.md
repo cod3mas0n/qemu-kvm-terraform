@@ -9,17 +9,18 @@
 
 - [ ] Optional dedicated storage pool (`libvirt_pool`): Add `create_pool` and pool_path variables (similar to `create_network`) to isolate Terraform VM disks on a dedicated SSD/NVMe directory instead of default (`/var/lib/libvirt/images`).
 - [ ] VirtioFS host directory sharing: Support optional `shared_folders` (`devices.filesystems` with `virtiofs`) to mount local project directories directly inside VMs.
-- [x] Add counts for each vm , if i want to have 3 of debians
+- [x] Use `count` on each VM resource so can scale them independently (e.g., 3 Debian VMs).
 
 ### Networking
 
+- [x] Terraform-managed virtual network lifecycle & configurable IP/DHCP range: Create the libvirt NAT network on `terraform apply` and destroy it on `terraform destroy` (`create_network = true` by default) with configurable subnet CIDR (`network_cidr`) and optional DHCP range bounds (`network_dhcp_start`, `network_dhcp_end`).
 - [ ] Static IP & DHCP reservation support: Allow an optional `ip_address` per VM to automatically register static `<host mac=... ip=.../>` DHCP entries in libvirt_network. `vm_network` or generate cloud-init v2 `network_config`.
 - [ ] Multi-NIC support: Allow attaching multiple network interfaces per VM (e.g., NAT management network + isolated internal/bridge cluster network).
 
 ### Ansible & SSH Integration
 
-- [ ] Scope & group VMs in `dynamic-inventory.py` via `libvirt XM`L metadata: Stamp Terraform-managed domains with custom `<metadata>`(project tag + Ansible groups like k8s_control, db, web) so `dynamic-inventory.py` ignores unrelated local VMs on `qemu:///system` and builds per-role Ansible groups automatically.
-- [ ] Generated local SSH config: Optionally render a local .ssh/config.d/terraform-kvm snippet (with `StrictHostKeyChecking=accept-new`).
+- [ ] Scope & group VMs in `dynamic-inventory.py` via `libvirt XML` metadata: Stamp Terraform-managed domains with custom `<metadata>`(project tag + Ansible groups like k8s_control, db, web) so `dynamic-inventory.py` ignores unrelated local VMs on `qemu:///system` and builds per-role Ansible groups automatically.
+- [x] Generated local SSH config: Optionally render a local `~/.ssh/config.d/terraform-kvm.conf` snippet (`generate_ssh_config`, `ssh_config_path`, `ssh_strict_host_key_checking`) and set matching `ansible_ssh_common_args` in `dynamic-inventory.py` so recreated VMs do not cause `known_hosts` conflicts.
 
 ### Project Structure, CI
 

@@ -1,24 +1,26 @@
-# Query VM interface addresses (v0.9.9 reliably iterates methods when source = "any")
-data "libvirt_domain_interface_addresses" "vm_ip" {
-  for_each = {
-    for name, vm in local.vms : name => vm
-    if vm.running
+output "network" {
+  description = "Libvirt virtual network summary (CIDR, gateway, and DHCP range when managed by Terraform)"
+  value = {
+    name         = local.effective_network_name
+    managed      = var.create_network
+    cidr         = var.create_network ? var.network_cidr : null
+    gateway      = var.create_network ? local.network_gateway : null
+    dhcp_enabled = var.create_network ? var.network_dhcp_enabled : null
+    dhcp_range = var.create_network && var.network_dhcp_enabled ? {
+      start = local.network_dhcp_start
+      end   = local.network_dhcp_end
+    } : null
   }
-  domain = libvirt_domain.vm[each.key].name
-  source = each.value.wait_for_ip_source
+}
+
+output "ssh_config_path" {
+  description = "Path to the generated local SSH config snippet (null when disabled or no running VMs)"
+  value       = length(local_file.ssh_config) > 0 ? local_file.ssh_config[0].filename : null
 }
 
 output "vm_ips" {
   description = "IPv4 addresses assigned to each running VM"
-  value = {
-    for key, iface_data in data.libvirt_domain_interface_addresses.vm_ip :
-    key => distinct(flatten([
-      for iface in coalesce(iface_data.interfaces, []) : [
-        for addr in coalesce(iface.addrs, []) : addr.addr
-        if addr.type == "ipv4" && addr.addr != "127.0.0.1"
-      ]
-    ]))
-  }
+  value       = local.vm_ips
 }
 
 output "vm_details" {
