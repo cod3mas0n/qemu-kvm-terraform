@@ -5,31 +5,67 @@ locals {
     var.create_network ? libvirt_network.vm_network[0].name : var.network_name
   )
 
+  network_prefix  = tonumber(split("/", var.network_cidr)[1])
+  network_gateway = cidrhost(var.network_cidr, 1)
+
+  default_network_dhcp_start = (
+    local.network_prefix <= 24
+    ? cidrhost(var.network_cidr, 128)
+    : cidrhost(var.network_cidr, 2)
+  )
+  default_network_dhcp_end = cidrhost(var.network_cidr, -2)
+
+  network_dhcp_start = coalesce(var.network_dhcp_start, local.default_network_dhcp_start)
+  network_dhcp_end   = coalesce(var.network_dhcp_end, local.default_network_dhcp_end)
+
   vault_pw_path = (
     startswith(var.vault_password_file, "/")
     ? var.vault_password_file
     : "${path.module}/${var.vault_password_file}"
   )
 
+  # Expand each VM definition according to its `count`:
+  #   count = 0 -> skipped (nothing provisioned, base volume not uploaded)
+  #   count = 1 -> single VM named "<name>" (backward-compatible)
+  #   count > 1 -> "<name>-1" .. "<name>-<count>"
+  expanded_vms = flatten([
+    for name, vm in local.raw_vms : [
+      for idx in range(vm.count) : {
+        key            = vm.count == 1 ? name : "${name}-${idx + 1}"
+        base_name      = name
+        instance_index = idx + 1
+        vm             = vm
+      }
+    ]
+  ])
+
   vms = {
-    for name, vm in local.raw_vms : name => merge(vm, {
-      effective_pool    = coalesce(vm.pool, var.storage_pool)
-      effective_network = coalesce(vm.network_name, local.effective_network_name)
-      effective_host    = coalesce(vm.hostname, name)
-      disk_bytes = (
-        vm.disk_size != null
-        ? vm.disk_size
-        : coalesce(vm.disk_size_gb, 10) * 1073741824
+    for item in local.expanded_vms : item.key => merge(item.vm, {
+      effective_pool = coalesce(item.vm.pool, var.storage_pool)
+      effective_network = (
+        item.vm.network_name == null || (var.create_network && item.vm.network_name == var.network_name)
+        ? local.effective_network_name
+        : item.vm.network_name
       )
-      base_key = "${coalesce(vm.pool, var.storage_pool)}:${vm.image_path}"
+      effective_host = (
+        item.vm.count == 1
+        ? coalesce(item.vm.hostname, item.base_name)
+        : "${coalesce(item.vm.hostname, item.base_name)}-${item.instance_index}"
+      )
+      disk_bytes = (
+        item.vm.disk_size != null
+        ? item.vm.disk_size
+        : coalesce(item.vm.disk_size_gb, 10) * 1073741824
+      )
+      base_key = "${coalesce(item.vm.pool, var.storage_pool)}:${item.vm.image_path}"
       cloud_init_file = (
-        vm.cloud_init != null
+        item.vm.cloud_init != null
         ? (
-          endswith(vm.cloud_init, ".yaml") || endswith(vm.cloud_init, ".yml") || endswith(vm.cloud_init, ".cfg")
-          ? "${path.module}/cloud-inits/${vm.cloud_init}"
-          : "${path.module}/cloud-inits/${vm.cloud_init}.yaml"
+          endswith(item.vm.cloud_init, ".yaml") || endswith(item.vm.cloud_init, ".yml") || endswith(item.vm.cloud_init, ".cfg")
+          ? "${path.module}/cloud-inits/${item.vm.cloud_init}"
+          : "${path.module}/cloud-inits/${item.vm.cloud_init}.yaml"
         )
-        : "${path.module}/cloud-inits/${name}.yaml"
+        : "${path.module}/cloud-inits/${item.base_name}.yaml"
       )
     })
   }
@@ -49,9 +85,24 @@ locals {
       volume_name = "base-${replace(basename(item.image_path), "/\\.(qcow2|img|raw)$/", "")}.qcow2"
     }
   }
+
+  running_vms = {
+    for name, vm in local.vms : name => vm
+    if vm.running
+  }
+
+  vm_ips = {
+    for key, iface_data in data.libvirt_domain_interface_addresses.vm_ip :
+    key => distinct(flatten([
+      for iface in coalesce(iface_data.interfaces, []) : [
+        for addr in coalesce(iface.addrs, []) : addr.addr
+        if addr.type == "ipv4" && addr.addr != "127.0.0.1"
+      ]
+    ]))
+  }
 }
 
-# Optional NAT virtual network (enable via create_network = true)
+# Managed NAT virtual network (created on apply and destroyed on destroy when create_network = true)
 resource "libvirt_network" "vm_network" {
   count     = var.create_network ? 1 : 0
   name      = var.network_name
@@ -73,13 +124,13 @@ resource "libvirt_network" "vm_network" {
 
   ips = [
     {
-      address = cidrhost(var.network_cidr, 1)
+      address = local.network_gateway
       netmask = cidrnetmask(var.network_cidr)
       dhcp = var.network_dhcp_enabled ? {
         ranges = [
           {
-            start = cidrhost(var.network_cidr, 128)
-            end   = cidrhost(var.network_cidr, 254)
+            start = local.network_dhcp_start
+            end   = local.network_dhcp_end
           }
         ]
       } : null
@@ -324,4 +375,11 @@ resource "libvirt_domain" "vm" {
       }
     ]
   }
+}
+
+# Query VM interface addresses (v0.9.9 reliably iterates methods when source = "any")
+data "libvirt_domain_interface_addresses" "vm_ip" {
+  for_each = local.running_vms
+  domain   = libvirt_domain.vm[each.key].name
+  source   = each.value.wait_for_ip_source
 }

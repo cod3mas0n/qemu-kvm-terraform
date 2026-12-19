@@ -1,0 +1,26 @@
+# Managed by Terraform (qemu-kvm-terraform) - do not edit manually.
+# Include from ~/.ssh/config with: Include config.d/*.conf
+{% for host in hosts %}
+
+Host {{ host.aliases | join(" ") }}
+    HostName {{ host.ip }}
+{% if host.user %}
+    User {{ host.user }}
+{% endif %}
+{% endfor %}
+{% if hosts %}
+
+Host {{ all_aliases | join(" ") }}
+    StrictHostKeyChecking {{ strict_host_key_checking }}
+{% if strict_host_key_checking == "no" %}
+    UserKnownHostsFile /dev/null
+    LogLevel ERROR
+{% endif %}
+{% if default_user %}
+    User {{ default_user }}
+{% endif %}
+{% if identity_file %}
+    IdentityFile {{ identity_file }}
+{% endif %}
+    Port 22
+{% endif %}
