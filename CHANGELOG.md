@@ -10,6 +10,7 @@ and release tags follow the `libvirt-<provider_version>-v<project_version>` conv
 
 ### Added
 
+- Added optional per-VM `count` attribute (default `1`) in `var.vms` and `var.os_images` to scale VMs to `0` (disabled, skipping base volume creation), `1` (`<name>`), or `>1` (`<name>-1`..`<name>-<count>` with unique hostnames and shared base volume/cloud-init template), along with input validations for non-negative integers, static `mac` exclusivity, and expanded name uniqueness.
 - Added `cloud-inits/cloud-init.yaml.example` and documented plaintext + Ansible Vault cloud-init workflows in `README.md`.
 - Added `.github/CODEOWNERS` defining repository code ownership (`@cod3mas0n`).
 

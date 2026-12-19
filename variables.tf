@@ -67,6 +67,7 @@ variable "vms" {
   description = "Map of VM definitions to provision on QEMU/KVM"
   type = map(object({
     image_path          = string
+    count               = optional(number, 1)
     memory              = optional(number, 2048)
     vcpu                = optional(number, 2)
     disk_size_gb        = optional(number)
@@ -92,6 +93,35 @@ variable "vms" {
     }), {})
   }))
   default = {}
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.vms : vm.count >= 0 && floor(vm.count) == vm.count
+    ])
+    error_message = "count must be a non-negative integer (0 to disable a VM, 1 for a single instance, >1 for multiple instances)."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.vms : vm.count <= 1 || vm.mac == null
+    ])
+    error_message = "mac cannot be set when count is greater than 1 because each VM instance requires a unique MAC address."
+  }
+
+  validation {
+    condition = length(flatten([
+      for k, vm in var.vms : [
+        for idx in range(vm.count > 0 && floor(vm.count) == vm.count ? vm.count : 0) :
+        vm.count == 1 ? k : "${k}-${idx + 1}"
+      ]
+      ])) == length(distinct(flatten([
+        for k, vm in var.vms : [
+          for idx in range(vm.count > 0 && floor(vm.count) == vm.count ? vm.count : 0) :
+          vm.count == 1 ? k : "${k}-${idx + 1}"
+        ]
+    ])))
+    error_message = "Expanded VM names must be unique (check for collisions between a VM with count > 1 and another VM named '<name>-<index>')."
+  }
 
   validation {
     condition = alltrue([
@@ -112,6 +142,7 @@ variable "os_images" {
   description = "Deprecated alias for var.vms kept for backward compatibility with v0.8.1 tfvars"
   type = map(object({
     image_path          = string
+    count               = optional(number, 1)
     memory              = optional(number, 2048)
     vcpu                = optional(number, 2)
     disk_size_gb        = optional(number)
@@ -137,4 +168,33 @@ variable "os_images" {
     }), {})
   }))
   default = {}
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.os_images : vm.count >= 0 && floor(vm.count) == vm.count
+    ])
+    error_message = "count must be a non-negative integer (0 to disable a VM, 1 for a single instance, >1 for multiple instances)."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, vm in var.os_images : vm.count <= 1 || vm.mac == null
+    ])
+    error_message = "mac cannot be set when count is greater than 1 because each VM instance requires a unique MAC address."
+  }
+
+  validation {
+    condition = length(flatten([
+      for k, vm in var.os_images : [
+        for idx in range(vm.count > 0 && floor(vm.count) == vm.count ? vm.count : 0) :
+        vm.count == 1 ? k : "${k}-${idx + 1}"
+      ]
+      ])) == length(distinct(flatten([
+        for k, vm in var.os_images : [
+          for idx in range(vm.count > 0 && floor(vm.count) == vm.count ? vm.count : 0) :
+          vm.count == 1 ? k : "${k}-${idx + 1}"
+        ]
+    ])))
+    error_message = "Expanded VM names must be unique (check for collisions between a VM with count > 1 and another VM named '<name>-<index>')."
+  }
 }

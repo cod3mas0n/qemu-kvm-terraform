@@ -6,6 +6,7 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 ## Key Features
 
 - **Provider v0.9.9 Migration**: Full Plugin Framework / `libvirtxml` schema support (`q35` machine type, ACPI/APIC, Virtio disk with `discard = "unmap"`, Virtio NIC with `wait_for_ip`, Virtio-GPU, serial console, Virtio-RNG `/dev/urandom`, and `org.qemu.guest_agent.0` guest-agent channel).
+- **Per-VM Instance Counts (`count`)**: Scale any VM definition up or down (`count = 0` to skip a VM and its base image, `count = 1` for a single `<name>` instance, or `count > 1` for `<name>-1`..`<name>-<count>` sharing a single base volume and cloud-init template).
 - **Deduplicated Base Volumes**: Shared cloud images are uploaded once per `(pool, image_path)` and reused across multiple copy-on-write VM disks.
 - **Transparent Ansible Vault Cloud-Init**: `scripts/render-cloudinit.py` decrypts `$ANSIBLE_VAULT` files in `cloud-inits/*.yaml` in memory during `terraform plan`/`apply` (using `vault-pass.txt`) while also supporting plaintext `#cloud-config` files.
 - **Optional Virtual Network Creation**: Reuse an existing `terraform-network` (`create_network = false`, default) or let Terraform create and autostart a NAT/DHCP network (`create_network = true`).
@@ -50,7 +51,7 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 | `network_cidr` | IPv4 CIDR block when `create_network = true` | `string` | `"192.168.125.0/24"` |
 | `wait_for_ip_cidr` | Optional CIDR filter for `wait_for_ip.network` (v0.9.9) | `string` | `null` |
 | `vault_password_file` | Ansible Vault password file for encrypted cloud-init templates | `string` | `"vault-pass.txt"` |
-| `vms` | Map of VM definitions (`image_path`, `memory`, `vcpu`, `disk_size_gb`, `cloud_init`, `cpu`, etc.) | `map(object(...))` | `{}` |
+| `vms` | Map of VM definitions (`image_path`, `count`, `memory`, `vcpu`, `disk_size_gb`, `cloud_init`, `cpu`, etc.) | `map(object(...))` | `{}` |
 | `os_images` | Deprecated backward-compatible alias for `vms` | `map(object(...))` | `{}` |
 
 ## Outputs
@@ -59,6 +60,37 @@ Provision local QEMU/KVM virtual machines using Terraform and the redesigned `dm
 | ------ | ------------- |
 | `vm_ips` | Map of VM names to their assigned non-loopback IPv4 addresses |
 | `vm_details` | Detailed hardware, volume path, interface, and `virsh console` command summary per VM |
+
+## Per-VM Instance Counts
+
+Each entry in `var.vms` (and `var.os_images`) accepts an optional `count` (defaults to `1`):
+
+- `count = 0`: Disables the VM completely (neither the VM nor its base volume is provisioned).
+- `count = 1`: Provisions a single VM named `<key>` (default, backward-compatible).
+- `count > 1`: Provisions `<key>-1`, `<key>-2`, ..., `<key>-<count>` with unique hostnames (`<hostname>-1`..`<hostname>-<count>`), sharing the same deduplicated base OS volume and cloud-init template (`cloud-inits/<cloud_init>.yaml` or `cloud-inits/<key>.yaml`).
+
+For example, to provision **3 Debian VMs and nothing else** while keeping your other VM definitions in `terraform.tfvars`:
+
+```hcl
+vms = {
+  debian-13 = {
+    count        = 3
+    image_path   = "/var/lib/libvirt/images/debian-13-generic-amd64.qcow2"
+    memory       = 2048
+    vcpu         = 2
+    disk_size_gb = 10
+    cloud_init   = "debian-13"
+  }
+
+  rocky-10 = {
+    count      = 0
+    image_path = "/var/lib/libvirt/images/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"
+    cloud_init = "rocky-10"
+  }
+}
+```
+
+> **Note:** Setting a static `mac` is not permitted when `count > 1` so libvirt assigns a unique MAC address to each instance.
 
 ## Cloud-Init Configuration
 

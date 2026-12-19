@@ -11,25 +11,44 @@ locals {
     : "${path.module}/${var.vault_password_file}"
   )
 
+  # Expand each VM definition according to its `count`:
+  #   count = 0 -> skipped (nothing provisioned, base volume not uploaded)
+  #   count = 1 -> single VM named "<name>" (backward-compatible)
+  #   count > 1 -> "<name>-1" .. "<name>-<count>"
+  expanded_vms = flatten([
+    for name, vm in local.raw_vms : [
+      for idx in range(vm.count) : {
+        key            = vm.count == 1 ? name : "${name}-${idx + 1}"
+        base_name      = name
+        instance_index = idx + 1
+        vm             = vm
+      }
+    ]
+  ])
+
   vms = {
-    for name, vm in local.raw_vms : name => merge(vm, {
-      effective_pool    = coalesce(vm.pool, var.storage_pool)
-      effective_network = coalesce(vm.network_name, local.effective_network_name)
-      effective_host    = coalesce(vm.hostname, name)
-      disk_bytes = (
-        vm.disk_size != null
-        ? vm.disk_size
-        : coalesce(vm.disk_size_gb, 10) * 1073741824
+    for item in local.expanded_vms : item.key => merge(item.vm, {
+      effective_pool    = coalesce(item.vm.pool, var.storage_pool)
+      effective_network = coalesce(item.vm.network_name, local.effective_network_name)
+      effective_host = (
+        item.vm.count == 1
+        ? coalesce(item.vm.hostname, item.base_name)
+        : "${coalesce(item.vm.hostname, item.base_name)}-${item.instance_index}"
       )
-      base_key = "${coalesce(vm.pool, var.storage_pool)}:${vm.image_path}"
+      disk_bytes = (
+        item.vm.disk_size != null
+        ? item.vm.disk_size
+        : coalesce(item.vm.disk_size_gb, 10) * 1073741824
+      )
+      base_key = "${coalesce(item.vm.pool, var.storage_pool)}:${item.vm.image_path}"
       cloud_init_file = (
-        vm.cloud_init != null
+        item.vm.cloud_init != null
         ? (
-          endswith(vm.cloud_init, ".yaml") || endswith(vm.cloud_init, ".yml") || endswith(vm.cloud_init, ".cfg")
-          ? "${path.module}/cloud-inits/${vm.cloud_init}"
-          : "${path.module}/cloud-inits/${vm.cloud_init}.yaml"
+          endswith(item.vm.cloud_init, ".yaml") || endswith(item.vm.cloud_init, ".yml") || endswith(item.vm.cloud_init, ".cfg")
+          ? "${path.module}/cloud-inits/${item.vm.cloud_init}"
+          : "${path.module}/cloud-inits/${item.vm.cloud_init}.yaml"
         )
-        : "${path.module}/cloud-inits/${name}.yaml"
+        : "${path.module}/cloud-inits/${item.base_name}.yaml"
       )
     })
   }

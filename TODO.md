@@ -9,6 +9,7 @@
 
 - [ ] Optional dedicated storage pool (`libvirt_pool`): Add `create_pool` and pool_path variables (similar to `create_network`) to isolate Terraform VM disks on a dedicated SSD/NVMe directory instead of default (`/var/lib/libvirt/images`).
 - [ ] VirtioFS host directory sharing: Support optional `shared_folders` (`devices.filesystems` with `virtiofs`) to mount local project directories directly inside VMs.
+- [x] Add counts for each vm , if i want to have 3 of debians
 
 ### Networking
 
